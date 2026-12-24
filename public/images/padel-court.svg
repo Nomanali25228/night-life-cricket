@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" fill="none">
+  <defs>
+    <linearGradient id="pbg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#081818"/>
+      <stop offset="55%" stop-color="#1A243B"/>
+      <stop offset="100%" stop-color="#081818"/>
+    </linearGradient>
+    <linearGradient id="pturf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#085828"/>
+      <stop offset="100%" stop-color="#005820"/>
+    </linearGradient>
+    <radialGradient id="plight" cx="0.5" cy="0.18" r="0.72">
+      <stop offset="0%" stop-color="#E8CF68" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#081818" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="600" fill="url(#pbg)"/>
+  <rect width="960" height="600" fill="url(#plight)"/>
+  <!-- Panoramic Glass Back & Side Walls -->
+  <path d="M170 155 L790 155 L880 515 L80 515 Z" fill="#0C2022" fill-opacity="0.7" stroke="#E0C040" stroke-width="3"/>
+  <g stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2">
+    <line x1="295" y1="155" x2="250" y2="515"/>
+    <line x1="420" y1="155" x2="405" y2="515"/>
+    <line x1="540" y1="155" x2="555" y2="515"/>
+    <line x1="665" y1="155" x2="710" y2="515"/>
+  </g>
+  <!-- Padel Court Surface -->
+  <polygon points="195,280 765,280 865,535 95,535" fill="url(#pturf)" stroke="#E0C040" stroke-width="3"/>
+  <!-- Service & Center Lines -->
+  <line x1="480" y1="280" x2="480" y2="535" stroke="#FFFFFF" stroke-width="3" stroke-opacity="0.85"/>
+  <line x1="155" y1="385" x2="805" y2="385" stroke="#FFFFFF" stroke-width="3" stroke-opacity="0.85"/>
+  <line x1="125" y1="465" x2="835" y2="465" stroke="#FFFFFF" stroke-width="2.5" stroke-opacity="0.7"/>
+  <!-- Center Padel Net -->
+  <path d="M145 360 L815 360 L815 402 L145 402 Z" fill="#081818" fill-opacity="0.55" stroke="#E0C040" stroke-width="2.5"/>
+  <line x1="145" y1="360" x2="815" y2="360" stroke="#FFFFFF" stroke-width="4"/>
+  <!-- Floodlight Bar -->
+  <rect x="290" y="72" width="380" height="24" rx="12" fill="#081818" stroke="#E0C040" stroke-width="2"/>
+  <g fill="#E8CF68">
+    <circle cx="335" cy="84" r="5"/><circle cx="395" cy="84" r="5"/><circle cx="455" cy="84" r="5"/><circle cx="515" cy="84" r="5"/><circle cx="575" cy="84" r="5"/><circle cx="625" cy="84" r="5"/>
+  </g>
+  <!-- Padel Ball Accent -->
+  <circle cx="670" cy="445" r="14" fill="#E0C040"/>
+  <path d="M660 438 Q670 445 680 452" stroke="#081818" stroke-width="2"/>
+</svg>

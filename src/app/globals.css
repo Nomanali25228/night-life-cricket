@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+:root {
+  --nl-obsidian: #081818;
+  --nl-card: #0e2020;
+  --nl-elevated: #142a2a;
+  --nl-green: #005820;
+  --nl-green-mid: #085828;
+  --nl-green-light: #0c7a36;
+  --nl-gold: #e0c040;
+  --nl-gold-light: #e8cf68;
+  --nl-navy: #303858;
+  --nl-white: #ffffff;
+  --nl-slate: #707878;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--nl-obsidian);
+  color: var(--nl-white);
+  overflow-x: hidden;
+}
+
+img:not(.allow-image-interaction) {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 18px rgba(224, 192, 64, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 32px rgba(224, 192, 64, 0.36);
+  }
+}
+
+@keyframes float-slow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-gold-glow {
+  animation: pulse-glow 3.5s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: float-slow 5s ease-in-out infinite;
+}
+
+.arena-grid-bg {
+  background-image:
+    radial-gradient(circle at 20% 0%, rgba(224, 192, 64, 0.12), transparent 42%),
+    radial-gradient(circle at 85% 15%, rgba(0, 88, 32, 0.28), transparent 48%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
