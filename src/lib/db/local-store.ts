@@ -55,7 +55,7 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-function createInitialState(): LocalDatabaseState {
+export function createInitialState(): LocalDatabaseState {
   const ts = nowIso();
   return {
     customers: [],

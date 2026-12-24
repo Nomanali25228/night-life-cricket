@@ -8,6 +8,13 @@ import {
   writeLocalStorageFile,
 } from "@/lib/db/local-store";
 import {
+  getMongoDb,
+  isMongoConfigured,
+  isMongoDuplicateError,
+  readMongoStoredFile,
+  writeMongoStoredFile,
+} from "@/lib/db/mongodb";
+import {
   buildAdminBookingEmail,
   buildCustomerBookingEmail,
   sendEmailSafe,
@@ -64,6 +71,13 @@ function getSlotDateAndHour(baseDate: string, rawHour: number) {
 }
 
 export async function getSettings(): Promise<AdminSettings> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const doc = await db
+      .collection<AdminSettings>("admin_settings")
+      .findOne({ id: 1 }, { projection: { _id: 0 } });
+    if (doc) return doc;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -81,6 +95,18 @@ export async function updateSettings(
   patch: Partial<Omit<AdminSettings, "id" | "updated_at">>
 ): Promise<AdminSettings> {
   const updatedAt = new Date().toISOString();
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const updated = await db
+      .collection<AdminSettings>("admin_settings")
+      .findOneAndUpdate(
+        { id: 1 },
+        { $set: { ...patch, updated_at: updatedAt } },
+        { returnDocument: "after", projection: { _id: 0 } }
+      );
+    if (!updated) throw new Error("Failed to update admin settings");
+    return updated;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -107,6 +133,15 @@ export async function updateSettings(
 export async function listFacilities(options?: {
   includeInactive?: boolean;
 }): Promise<Facility[]> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const query = options?.includeInactive ? {} : { is_active: true };
+    return db
+      .collection<Facility>("facilities")
+      .find(query, { projection: { _id: 0 } })
+      .sort({ sort_order: 1, created_at: 1 })
+      .toArray();
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     let query = supabase
@@ -131,6 +166,17 @@ export async function createFacility(
   input: Omit<Facility, "id" | "created_at" | "updated_at">
 ): Promise<Facility> {
   const now = new Date().toISOString();
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const created: Facility = {
+      ...input,
+      id: crypto.randomUUID(),
+      created_at: now,
+      updated_at: now,
+    };
+    await db.collection<Facility>("facilities").insertOne({ ...created });
+    return created;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -160,6 +206,18 @@ export async function updateFacility(
   patch: Partial<Omit<Facility, "id" | "created_at" | "updated_at">>
 ): Promise<Facility> {
   const now = new Date().toISOString();
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const updated = await db
+      .collection<Facility>("facilities")
+      .findOneAndUpdate(
+        { id },
+        { $set: { ...patch, updated_at: now } },
+        { returnDocument: "after", projection: { _id: 0 } }
+      );
+    if (!updated) throw new Error("Facility not found");
+    return updated;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -184,6 +242,15 @@ export async function updateFacility(
 export async function listPricingRules(
   facilityId?: string
 ): Promise<PricingRule[]> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const query = facilityId ? { facility_id: facilityId } : {};
+    return db
+      .collection<PricingRule>("pricing")
+      .find(query, { projection: { _id: 0 } })
+      .sort({ priority: -1 })
+      .toArray();
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     let q = supabase
@@ -205,6 +272,17 @@ export async function createPricingRule(
   input: Omit<PricingRule, "id" | "created_at" | "updated_at">
 ): Promise<PricingRule> {
   const now = new Date().toISOString();
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const rule: PricingRule = {
+      ...input,
+      id: crypto.randomUUID(),
+      created_at: now,
+      updated_at: now,
+    };
+    await db.collection<PricingRule>("pricing").insertOne({ ...rule });
+    return rule;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -234,6 +312,18 @@ export async function updatePricingRule(
   patch: Partial<Omit<PricingRule, "id" | "created_at" | "updated_at">>
 ): Promise<PricingRule> {
   const now = new Date().toISOString();
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const updated = await db
+      .collection<PricingRule>("pricing")
+      .findOneAndUpdate(
+        { id },
+        { $set: { ...patch, updated_at: now } },
+        { returnDocument: "after", projection: { _id: 0 } }
+      );
+    if (!updated) throw new Error("Pricing rule not found");
+    return updated;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -256,6 +346,11 @@ export async function updatePricingRule(
 }
 
 export async function deletePricingRule(id: string): Promise<void> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    await db.collection("pricing").deleteOne({ id });
+    return;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { error } = await supabase.from("pricing").delete().eq("id", id);
@@ -298,7 +393,21 @@ export async function getSlotAvailability(
 
   const occupiedHours = new Map<number, { isBlocked: boolean }>();
 
-  if (isSupabaseConfigured()) {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const rows = await db
+      .collection("time_slots")
+      .find(
+        { facility_id: facilityId, slot_date: dateStr },
+        { projection: { _id: 0, start_hour: 1, is_blocked: 1 } }
+      )
+      .toArray();
+    for (const row of rows) {
+      occupiedHours.set(Number(row.start_hour), {
+        isBlocked: Boolean(row.is_blocked),
+      });
+    }
+  } else if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
       .from("time_slots")
@@ -344,6 +453,38 @@ export async function toggleSlotBlock(params: {
   block: boolean;
   reason?: string;
 }): Promise<void> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    if (params.block) {
+      try {
+        await db.collection("time_slots").insertOne({
+          id: crypto.randomUUID(),
+          facility_id: params.facilityId,
+          booking_id: null,
+          slot_date: params.dateStr,
+          start_hour: params.hour,
+          end_hour: params.hour + 1,
+          is_blocked: true,
+          block_reason: params.reason || "Blocked by admin",
+          created_at: new Date().toISOString(),
+        });
+      } catch (err) {
+        if (isMongoDuplicateError(err)) {
+          throw new Error("Slot is already booked or blocked");
+        }
+        throw err;
+      }
+    } else {
+      await db.collection("time_slots").deleteOne({
+        facility_id: params.facilityId,
+        slot_date: params.dateStr,
+        start_hour: params.hour,
+        is_blocked: true,
+      });
+    }
+    return;
+  }
+
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     if (params.block) {
@@ -448,7 +589,132 @@ export async function createBooking(input: {
   const bookingCode = generateBookingCode(input.bookingDate);
   let bookingId = "";
 
-  if (isSupabaseConfigured()) {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const now = new Date().toISOString();
+    bookingId = crypto.randomUUID();
+
+    const slotDocs = [];
+    for (let offset = 0; offset < input.durationHours; offset++) {
+      const { slotDate, slotHour } = getSlotDateAndHour(
+        input.bookingDate,
+        input.startHour + offset
+      );
+      slotDocs.push({
+        id: crypto.randomUUID(),
+        facility_id: facility.id,
+        booking_id: bookingId,
+        slot_date: slotDate,
+        start_hour: slotHour,
+        end_hour: slotHour + 1,
+        is_blocked: false,
+        block_reason: null,
+        created_at: now,
+      });
+    }
+
+    try {
+      await db.collection("time_slots").insertMany(slotDocs, { ordered: true });
+    } catch (err) {
+      await db.collection("time_slots").deleteMany({ booking_id: bookingId });
+      if (isMongoDuplicateError(err)) {
+        throw new Error(
+          "One or more selected time slots have already been booked. Please pick another slot."
+        );
+      }
+      throw err;
+    }
+
+    try {
+      const whatsappTrim = input.whatsappNumber.trim();
+      const emailTrim = input.email?.trim() || null;
+      const existingCustomer = await db
+        .collection<Customer>("customers")
+        .findOne({ whatsapp_number: whatsappTrim }, { projection: { _id: 0 } });
+
+      let customerId: string;
+      if (!existingCustomer) {
+        customerId = crypto.randomUUID();
+        const newCustomer: Customer = {
+          id: customerId,
+          full_name: input.fullName.trim(),
+          whatsapp_number: whatsappTrim,
+          email: emailTrim,
+          created_at: now,
+          updated_at: now,
+        };
+        await db.collection<Customer>("customers").insertOne(newCustomer);
+      } else {
+        customerId = existingCustomer.id;
+        await db.collection<Customer>("customers").updateOne(
+          { id: customerId },
+          {
+            $set: {
+              full_name: input.fullName.trim(),
+              ...(emailTrim ? { email: emailTrim } : {}),
+              updated_at: now,
+            },
+          }
+        );
+      }
+
+      const newBooking: BookingRecord = {
+        id: bookingId,
+        booking_code: bookingCode,
+        customer_id: customerId,
+        facility_id: facility.id,
+        facility_name_snapshot: facility.name,
+        booking_date: input.bookingDate,
+        start_hour: input.startHour,
+        duration_hours: input.durationHours,
+        end_hour: input.startHour + input.durationHours,
+        hourly_rate_snapshot: priceResult.effectiveHourlyRate,
+        total_amount: priceResult.totalAmount,
+        advance_required: 0,
+        advance_paid: 0,
+        venue_paid: 0,
+        remaining_amount: priceResult.totalAmount,
+        status: "New Booking",
+        notes: input.notes?.trim() || null,
+        cancelled_reason: null,
+        created_at: now,
+        updated_at: now,
+      };
+      await db.collection<BookingRecord>("bookings").insertOne({ ...newBooking });
+
+      await Promise.all([
+        db.collection<BookingActivityLog>("booking_activity_logs").insertOne({
+          id: crypto.randomUUID(),
+          booking_id: bookingId,
+          actor: "customer",
+          action: "Booking Created",
+          details: {
+            booking_code: bookingCode,
+            facility: facility.name,
+            booking_date: input.bookingDate,
+            start_hour: input.startHour,
+            duration_hours: input.durationHours,
+            total_amount: priceResult.totalAmount,
+          },
+          created_at: now,
+        }),
+        db.collection<NotificationRecord>("notifications").insertOne({
+          id: crypto.randomUUID(),
+          booking_id: bookingId,
+          channel: "admin_alert",
+          recipient: "admin",
+          subject: `New Booking: ${bookingCode}`,
+          message: `${input.fullName.trim()} booked ${facility.name} on ${input.bookingDate} for ${input.durationHours} hour(s).`,
+          status: "recorded",
+          error_message: null,
+          created_at: now,
+        }),
+      ]);
+    } catch (err) {
+      await db.collection("time_slots").deleteMany({ booking_id: bookingId });
+      throw err;
+    }
+  } else if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase.rpc("create_booking_atomic", {
       p_booking_code: bookingCode,
@@ -676,6 +942,16 @@ export async function recordNotification(
   input: Omit<NotificationRecord, "id" | "created_at">
 ): Promise<NotificationRecord> {
   const now = new Date().toISOString();
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const rec: NotificationRecord = {
+      ...input,
+      id: crypto.randomUUID(),
+      created_at: now,
+    };
+    await db.collection<NotificationRecord>("notifications").insertOne({ ...rec });
+    return rec;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -700,6 +976,15 @@ export async function recordNotification(
 }
 
 export async function listNotifications(limit = 50): Promise<NotificationRecord[]> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    return db
+      .collection<NotificationRecord>("notifications")
+      .find({}, { projection: { _id: 0 } })
+      .sort({ created_at: -1 })
+      .limit(limit)
+      .toArray();
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -719,6 +1004,54 @@ export async function listNotifications(limit = 50): Promise<NotificationRecord[
 export async function getBookingById(
   id: string
 ): Promise<BookingWithDetails | null> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const booking = await db
+      .collection<BookingRecord>("bookings")
+      .findOne({ id }, { projection: { _id: 0 } });
+    if (!booking) return null;
+
+    const [customer, facility, invoices, payments, screenshots, activity_logs] =
+      await Promise.all([
+        db
+          .collection<Customer>("customers")
+          .findOne({ id: booking.customer_id }, { projection: { _id: 0 } }),
+        db
+          .collection<Facility>("facilities")
+          .findOne({ id: booking.facility_id }, { projection: { _id: 0 } }),
+        db
+          .collection<InvoiceRecord>("invoices")
+          .find({ booking_id: id }, { projection: { _id: 0 } })
+          .sort({ version: -1 })
+          .toArray(),
+        db
+          .collection<PaymentRecord>("payments")
+          .find({ booking_id: id }, { projection: { _id: 0 } })
+          .sort({ created_at: -1 })
+          .toArray(),
+        db
+          .collection<PaymentScreenshotRecord>("payment_screenshots")
+          .find({ booking_id: id }, { projection: { _id: 0 } })
+          .sort({ created_at: -1 })
+          .toArray(),
+        db
+          .collection<BookingActivityLog>("booking_activity_logs")
+          .find({ booking_id: id }, { projection: { _id: 0 } })
+          .sort({ created_at: -1 })
+          .toArray(),
+      ]);
+
+    return {
+      ...booking,
+      customer: customer!,
+      facility: facility || undefined,
+      invoices,
+      payments,
+      screenshots,
+      activity_logs,
+    };
+  }
+
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data: booking, error } = await supabase
@@ -806,7 +1139,47 @@ export async function listBookings(filters?: {
   const today = getTodayDateISO();
   let all: BookingWithDetails[] = [];
 
-  if (isSupabaseConfigured()) {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const [bRows, cRows, iRows, pRows, sRows, lRows] = await Promise.all([
+      db
+        .collection<BookingRecord>("bookings")
+        .find({}, { projection: { _id: 0 } })
+        .sort({ created_at: -1 })
+        .toArray(),
+      db.collection<Customer>("customers").find({}, { projection: { _id: 0 } }).toArray(),
+      db
+        .collection<InvoiceRecord>("invoices")
+        .find({}, { projection: { _id: 0 } })
+        .sort({ version: -1 })
+        .toArray(),
+      db
+        .collection<PaymentRecord>("payments")
+        .find({}, { projection: { _id: 0 } })
+        .sort({ created_at: -1 })
+        .toArray(),
+      db
+        .collection<PaymentScreenshotRecord>("payment_screenshots")
+        .find({}, { projection: { _id: 0 } })
+        .sort({ created_at: -1 })
+        .toArray(),
+      db
+        .collection<BookingActivityLog>("booking_activity_logs")
+        .find({}, { projection: { _id: 0 } })
+        .sort({ created_at: -1 })
+        .toArray(),
+    ]);
+
+    const customerMap = new Map(cRows.map((c) => [c.id, c]));
+    all = bRows.map((b) => ({
+      ...b,
+      customer: customerMap.get(b.customer_id)!,
+      invoices: iRows.filter((i) => i.booking_id === b.id),
+      payments: pRows.filter((p) => p.booking_id === b.id),
+      screenshots: sRows.filter((s) => s.booking_id === b.id),
+      activity_logs: lRows.filter((l) => l.booking_id === b.id),
+    }));
+  } else if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const [bRes, cRes, iRes, pRes, sRes] = await Promise.all([
       supabase
@@ -946,7 +1319,30 @@ export async function updateBookingDetails(
 
   // Cancellation path frees time slots atomically
   if (params.status === "Cancelled" && existing.status !== "Cancelled") {
-    if (isSupabaseConfigured()) {
+    if (isMongoConfigured()) {
+      const db = await getMongoDb();
+      const now = new Date().toISOString();
+      const reason = params.cancelledReason || "Cancelled by admin";
+      await db.collection("bookings").updateOne(
+        { id: bookingId },
+        {
+          $set: {
+            status: "Cancelled",
+            cancelled_reason: reason,
+            updated_at: now,
+          },
+        }
+      );
+      await db.collection("time_slots").deleteMany({ booking_id: bookingId });
+      await db.collection<BookingActivityLog>("booking_activity_logs").insertOne({
+        id: crypto.randomUUID(),
+        booking_id: bookingId,
+        actor: params.actor,
+        action: "Booking Cancelled",
+        details: { reason },
+        created_at: now,
+      });
+    } else if (isSupabaseConfigured()) {
       const supabase = createSupabaseServiceClient();
       const { error } = await supabase.rpc("cancel_booking_atomic", {
         p_booking_id: bookingId,
@@ -1007,6 +1403,78 @@ export async function updateBookingDetails(
     0,
     updatedTotal - existing.advance_paid - existing.venue_paid
   );
+
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const now = new Date().toISOString();
+
+    if (needsSlotReservation) {
+      const oldSlots = await db
+        .collection("time_slots")
+        .find({ booking_id: bookingId }, { projection: { _id: 0 } })
+        .toArray();
+      await db.collection("time_slots").deleteMany({ booking_id: bookingId });
+
+      const newRows = [];
+      for (let i = 0; i < newDuration; i++) {
+        const { slotDate, slotHour } = getSlotDateAndHour(newDate, newStart + i);
+        newRows.push({
+          id: crypto.randomUUID(),
+          facility_id: existing.facility_id,
+          booking_id: bookingId,
+          slot_date: slotDate,
+          start_hour: slotHour,
+          end_hour: slotHour + 1,
+          is_blocked: false,
+          block_reason: null,
+          created_at: now,
+        });
+      }
+      try {
+        await db.collection("time_slots").insertMany(newRows, { ordered: true });
+      } catch (err) {
+        await db.collection("time_slots").deleteMany({ booking_id: bookingId });
+        if (oldSlots.length > 0) {
+          await db.collection("time_slots").insertMany(oldSlots);
+        }
+        if (isMongoDuplicateError(err)) {
+          throw new Error("Target time slots are already occupied.");
+        }
+        throw err;
+      }
+    }
+
+    const updatePayload: Record<string, unknown> = { updated_at: now };
+    if (params.status) updatePayload.status = params.status;
+    if (params.notes !== undefined) updatePayload.notes = params.notes;
+    if (slotChanged || durationChanged) {
+      updatePayload.booking_date = newDate;
+      updatePayload.start_hour = newStart;
+      updatePayload.duration_hours = newDuration;
+      updatePayload.end_hour = newStart + newDuration;
+      updatePayload.total_amount = updatedTotal;
+      updatePayload.remaining_amount = updatedRemaining;
+    }
+
+    await db
+      .collection("bookings")
+      .updateOne({ id: bookingId }, { $set: updatePayload });
+    await db.collection<BookingActivityLog>("booking_activity_logs").insertOne({
+      id: crypto.randomUUID(),
+      booking_id: bookingId,
+      actor: params.actor,
+      action: params.status ? `Status Updated: ${params.status}` : "Booking Edited",
+      details: {
+        status: params.status,
+        booking_date: newDate,
+        start_hour: newStart,
+        duration_hours: newDuration,
+      },
+      created_at: now,
+    });
+
+    return (await getBookingById(bookingId))!;
+  }
 
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
@@ -1144,6 +1612,15 @@ export async function updateBookingDetails(
 export async function listPaymentMethods(
   onlyEnabled = false
 ): Promise<PaymentMethodConfig[]> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const q = onlyEnabled ? { is_enabled: true } : {};
+    return db
+      .collection<PaymentMethodConfig>("payment_methods")
+      .find(q, { projection: { _id: 0 } })
+      .sort({ sort_order: 1, created_at: 1 })
+      .toArray();
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     let q = supabase
@@ -1166,6 +1643,17 @@ export async function createPaymentMethod(
   input: Omit<PaymentMethodConfig, "id" | "created_at" | "updated_at">
 ): Promise<PaymentMethodConfig> {
   const now = new Date().toISOString();
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const method: PaymentMethodConfig = {
+      ...input,
+      id: crypto.randomUUID(),
+      created_at: now,
+      updated_at: now,
+    };
+    await db.collection<PaymentMethodConfig>("payment_methods").insertOne({ ...method });
+    return method;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -1195,6 +1683,18 @@ export async function updatePaymentMethod(
   patch: Partial<Omit<PaymentMethodConfig, "id" | "created_at" | "updated_at">>
 ): Promise<PaymentMethodConfig> {
   const now = new Date().toISOString();
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const updated = await db
+      .collection<PaymentMethodConfig>("payment_methods")
+      .findOneAndUpdate(
+        { id },
+        { $set: { ...patch, updated_at: now } },
+        { returnDocument: "after", projection: { _id: 0 } }
+      );
+    if (!updated) throw new Error("Payment method not found");
+    return updated;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -1221,6 +1721,11 @@ export async function updatePaymentMethod(
 }
 
 export async function deletePaymentMethod(id: string): Promise<void> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    await db.collection("payment_methods").deleteOne({ id });
+    return;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { error } = await supabase
@@ -1310,6 +1815,59 @@ export async function createInvoiceAndPdf(
   });
 
   const relativePath = `${booking.booking_code}/${invoiceDraft.pdf_filename}`;
+
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const storagePath = await writeMongoStoredFile(
+      "invoices",
+      relativePath,
+      pdfBuffer,
+      "application/pdf"
+    );
+    invoiceDraft.pdf_storage_path = storagePath;
+    invoiceDraft.status = "Ready to Share";
+
+    await db.collection<InvoiceRecord>("invoices").insertOne({ ...invoiceDraft });
+
+    if (invoiceType === "advance_invoice") {
+      const updatedRemaining = Math.max(
+        0,
+        booking.total_amount - booking.advance_paid - booking.venue_paid
+      );
+      const nextStatus: BookingStatus =
+        booking.status === "New Booking" ? "Invoice Created" : booking.status;
+
+      await db.collection("bookings").updateOne(
+        { id: bookingId },
+        {
+          $set: {
+            advance_required: advanceRequired,
+            remaining_amount: updatedRemaining,
+            status: nextStatus,
+            updated_at: now,
+          },
+        }
+      );
+    }
+
+    await db.collection<BookingActivityLog>("booking_activity_logs").insertOne({
+      id: crypto.randomUUID(),
+      booking_id: bookingId,
+      actor: params.actor,
+      action:
+        invoiceType === "final_receipt"
+          ? `Final Payment Receipt Generated (${invoiceNumber})`
+          : `Invoice Generated (${invoiceNumber} v${nextVersion})`,
+      details: {
+        invoice_number: invoiceNumber,
+        advance_required: advanceRequired,
+        remaining_amount: remainingForDocument,
+      },
+      created_at: now,
+    });
+
+    return invoiceDraft;
+  }
 
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
@@ -1422,6 +1980,53 @@ export async function updateInvoiceStatus(
 ): Promise<InvoiceRecord> {
   const now = new Date().toISOString();
 
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const patch: Record<string, unknown> = { status };
+    if (status === "Shared") patch.shared_at = now;
+    if (status === "Sent") patch.sent_at = now;
+
+    const inv = await db
+      .collection<InvoiceRecord>("invoices")
+      .findOneAndUpdate(
+        { id: invoiceId },
+        { $set: patch },
+        { returnDocument: "after", projection: { _id: 0 } }
+      );
+    if (!inv) throw new Error("Invoice not found");
+
+    if (
+      inv.invoice_type === "advance_invoice" &&
+      (status === "Shared" || status === "Sent")
+    ) {
+      const booking = await db
+        .collection<BookingRecord>("bookings")
+        .findOne({ id: inv.booking_id }, { projection: { _id: 0, status: 1 } });
+      if (
+        booking &&
+        ["New Booking", "Invoice Created", "Invoice Sent"].includes(booking.status)
+      ) {
+        const nextBookingStatus: BookingStatus =
+          status === "Sent" ? "Advance Awaiting" : "Invoice Sent";
+        await db.collection("bookings").updateOne(
+          { id: inv.booking_id },
+          { $set: { status: nextBookingStatus, updated_at: now } }
+        );
+      }
+    }
+
+    await db.collection<BookingActivityLog>("booking_activity_logs").insertOne({
+      id: crypto.randomUUID(),
+      booking_id: inv.booking_id,
+      actor,
+      action: `Invoice Status: ${status}`,
+      details: { invoice_number: inv.invoice_number },
+      created_at: now,
+    });
+
+    return inv;
+  }
+
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data: inv, error: fetchErr } = await supabase
@@ -1510,6 +2115,15 @@ export async function getInvoicePdfData(invoiceId: string): Promise<{
   buffer: Buffer;
 }> {
   let invoice: InvoiceRecord | undefined;
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const doc = await db
+      .collection<InvoiceRecord>("invoices")
+      .findOne({ id: invoiceId }, { projection: { _id: 0 } });
+    if (!doc || !doc.pdf_storage_path) throw new Error("Invoice PDF not found");
+    const buffer = await readMongoStoredFile(doc.pdf_storage_path);
+    return { invoice: doc, buffer };
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -1554,6 +2168,57 @@ export async function uploadPaymentScreenshot(params: {
   const safeName = params.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
   const relPath = `${booking.booking_code}/${Date.now()}-${safeName}`;
   const now = new Date().toISOString();
+
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const storagePath = await writeMongoStoredFile(
+      "payment-screenshots",
+      relPath,
+      params.buffer,
+      params.mimeType
+    );
+
+    const rec: PaymentScreenshotRecord = {
+      id: crypto.randomUUID(),
+      booking_id: params.bookingId,
+      storage_path: storagePath,
+      file_name: safeName,
+      mime_type: params.mimeType,
+      uploaded_by: params.actor,
+      claimed_amount: params.claimedAmount ?? null,
+      transaction_reference: params.transactionReference?.trim() || null,
+      verification_status: "pending",
+      verified_at: null,
+      notes: params.notes?.trim() || null,
+      created_at: now,
+    };
+
+    await db
+      .collection<PaymentScreenshotRecord>("payment_screenshots")
+      .insertOne({ ...rec });
+
+    if (
+      ["New Booking", "Invoice Created", "Invoice Sent", "Advance Awaiting"].includes(
+        booking.status
+      )
+    ) {
+      await db.collection("bookings").updateOne(
+        { id: params.bookingId },
+        { $set: { status: "Screenshot Received", updated_at: now } }
+      );
+    }
+
+    await db.collection<BookingActivityLog>("booking_activity_logs").insertOne({
+      id: crypto.randomUUID(),
+      booking_id: params.bookingId,
+      actor: params.actor,
+      action: "Payment Screenshot Uploaded (Pending Verification)",
+      details: { file_name: safeName, claimed_amount: params.claimedAmount },
+      created_at: now,
+    });
+
+    return rec;
+  }
 
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
@@ -1661,6 +2326,15 @@ export async function getScreenshotFileData(screenshotId: string): Promise<{
   screenshot: PaymentScreenshotRecord;
   buffer: Buffer;
 }> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const ss = await db
+      .collection<PaymentScreenshotRecord>("payment_screenshots")
+      .findOne({ id: screenshotId }, { projection: { _id: 0 } });
+    if (!ss) throw new Error("Screenshot not found");
+    const buffer = await readMongoStoredFile(ss.storage_path);
+    return { screenshot: ss, buffer };
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -1706,7 +2380,27 @@ export async function verifyAdvancePayment(params: {
 
   if (params.decision === "reject") {
     if (!params.screenshotId) throw new Error("Screenshot ID is required to reject");
-    if (isSupabaseConfigured()) {
+    if (isMongoConfigured()) {
+      const db = await getMongoDb();
+      await db.collection("payment_screenshots").updateOne(
+        { id: params.screenshotId },
+        {
+          $set: {
+            verification_status: "rejected",
+            verified_at: now,
+            notes: params.notes || "Rejected by admin",
+          },
+        }
+      );
+      await db.collection<BookingActivityLog>("booking_activity_logs").insertOne({
+        id: crypto.randomUUID(),
+        booking_id: params.bookingId,
+        actor: params.actor,
+        action: "Payment Screenshot Rejected",
+        details: { screenshot_id: params.screenshotId, notes: params.notes },
+        created_at: now,
+      });
+    } else if (isSupabaseConfigured()) {
       const supabase = createSupabaseServiceClient();
       await supabase
         .from("payment_screenshots")
@@ -1771,6 +2465,75 @@ export async function verifyAdvancePayment(params: {
   const nextStatus: BookingStatus = params.confirmBooking
     ? "Confirmed"
     : "Advance Received";
+
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    if (params.screenshotId) {
+      const ssUpdated = await db
+        .collection<PaymentScreenshotRecord>("payment_screenshots")
+        .findOneAndUpdate(
+          {
+            id: params.screenshotId,
+            verification_status: { $ne: "verified" },
+          },
+          {
+            $set: {
+              verification_status: "verified",
+              verified_at: now,
+              claimed_amount: amount,
+              transaction_reference: params.transactionReference?.trim() || null,
+              notes: params.notes?.trim() || null,
+            },
+          },
+          { returnDocument: "after", projection: { _id: 0 } }
+        );
+      if (!ssUpdated) {
+        throw new Error("This payment screenshot has already been verified.");
+      }
+    }
+
+    await db.collection<PaymentRecord>("payments").insertOne({
+      id: crypto.randomUUID(),
+      booking_id: params.bookingId,
+      payment_stage: "advance",
+      amount,
+      payment_method: params.paymentMethod || "Bank Transfer",
+      transaction_reference: params.transactionReference?.trim() || null,
+      screenshot_id: params.screenshotId || null,
+      verified_by: params.actor,
+      verified_at: now,
+      notes: params.notes?.trim() || null,
+      created_at: now,
+    });
+
+    await db.collection("bookings").updateOne(
+      { id: params.bookingId },
+      {
+        $set: {
+          advance_paid: newAdvancePaid,
+          remaining_amount: newRemaining,
+          status: nextStatus,
+          updated_at: now,
+        },
+      }
+    );
+
+    await db.collection<BookingActivityLog>("booking_activity_logs").insertOne({
+      id: crypto.randomUUID(),
+      booking_id: params.bookingId,
+      actor: params.actor,
+      action: `Advance Payment Verified (${amount})`,
+      details: {
+        amount,
+        payment_method: params.paymentMethod || "Bank Transfer",
+        transaction_reference: params.transactionReference,
+        new_status: nextStatus,
+      },
+      created_at: now,
+    });
+
+    return (await getBookingById(params.bookingId))!;
+  }
 
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
@@ -1917,7 +2680,48 @@ export async function recordVenueFinalPayment(params: {
   const nextStatus: BookingStatus =
     newRemaining === 0 ? "Completed" : booking.status;
 
-  if (isSupabaseConfigured()) {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    await db.collection<PaymentRecord>("payments").insertOne({
+      id: crypto.randomUUID(),
+      booking_id: params.bookingId,
+      payment_stage: newRemaining === 0 ? "venue_final" : "partial",
+      amount,
+      payment_method: params.paymentMethod,
+      transaction_reference: params.transactionReference?.trim() || null,
+      screenshot_id: null,
+      verified_by: params.actor,
+      verified_at: now,
+      notes: params.notes?.trim() || null,
+      created_at: now,
+    });
+
+    await db.collection("bookings").updateOne(
+      { id: params.bookingId },
+      {
+        $set: {
+          venue_paid: newVenuePaid,
+          remaining_amount: newRemaining,
+          status: nextStatus,
+          updated_at: now,
+        },
+      }
+    );
+
+    await db.collection<BookingActivityLog>("booking_activity_logs").insertOne({
+      id: crypto.randomUUID(),
+      booking_id: params.bookingId,
+      actor: params.actor,
+      action: `Venue Payment Recorded (${amount})`,
+      details: {
+        amount,
+        payment_method: params.paymentMethod,
+        transaction_reference: params.transactionReference,
+        remaining_amount: newRemaining,
+      },
+      created_at: now,
+    });
+  } else if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { error: payErr } = await supabase.from("payments").insert({
       booking_id: params.bookingId,
@@ -2025,6 +2829,26 @@ export async function createContactInquiry(input: {
   const inquiryCode = generateInquiryCode();
   const cleanEmail = input.email?.trim() ? input.email.trim() : null;
 
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const inquiry: ContactInquiry = {
+      id: crypto.randomUUID(),
+      inquiry_code: inquiryCode,
+      full_name: input.fullName.trim(),
+      phone: input.phone.trim(),
+      email: cleanEmail,
+      message: input.message.trim(),
+      status: "New",
+      admin_notes: null,
+      created_at: now,
+      updated_at: now,
+    };
+    await db
+      .collection<ContactInquiry>("contact_inquiries")
+      .insertOne({ ...inquiry });
+    return inquiry;
+  }
+
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -2072,6 +2896,15 @@ export async function createContactInquiry(input: {
 export async function listContactInquiries(
   limit = 100
 ): Promise<ContactInquiry[]> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    return db
+      .collection<ContactInquiry>("contact_inquiries")
+      .find({}, { projection: { _id: 0 } })
+      .sort({ created_at: -1 })
+      .limit(limit)
+      .toArray();
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { data, error } = await supabase
@@ -2098,6 +2931,24 @@ export async function updateContactInquiry(
   }
 ): Promise<ContactInquiry> {
   const now = new Date().toISOString();
+
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const payload: Record<string, unknown> = { updated_at: now };
+    if (patch.status !== undefined) payload.status = patch.status;
+    if (patch.admin_notes !== undefined) {
+      payload.admin_notes = patch.admin_notes?.trim() || null;
+    }
+    const updated = await db
+      .collection<ContactInquiry>("contact_inquiries")
+      .findOneAndUpdate(
+        { id },
+        { $set: payload },
+        { returnDocument: "after", projection: { _id: 0 } }
+      );
+    if (!updated) throw new Error("Inquiry not found");
+    return updated;
+  }
 
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
@@ -2139,6 +2990,11 @@ export async function updateContactInquiry(
 }
 
 export async function deleteContactInquiry(id: string): Promise<void> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    await db.collection("contact_inquiries").deleteOne({ id });
+    return;
+  }
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseServiceClient();
     const { error } = await supabase

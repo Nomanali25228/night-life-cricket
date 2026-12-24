@@ -45,6 +45,7 @@ import { BOOKING_STATUSES } from "@/types/domain";
 interface AdminDashboardClientProps {
   adminEmail: string;
   supabaseConfigured: boolean;
+  mongoConfigured?: boolean;
   initialMetrics: DashboardMetrics;
   initialBookings: BookingWithDetails[];
   initialFacilities: Facility[];
@@ -64,6 +65,7 @@ type AdminSection =
 export function AdminDashboardClient({
   adminEmail,
   supabaseConfigured,
+  mongoConfigured = false,
   initialMetrics,
   initialBookings,
   initialFacilities,
@@ -294,7 +296,11 @@ export function AdminDashboardClient({
               Night Life Admin
             </div>
             <div className="text-[11px] font-semibold text-[#E0C040] truncate">
-              {supabaseConfigured ? "Supabase Live" : "Local Storage Mode"}
+              {mongoConfigured
+                ? "MongoDB Live"
+                : supabaseConfigured
+                  ? "Supabase Live"
+                  : "Local Storage Mode"}
             </div>
           </div>
         </div>

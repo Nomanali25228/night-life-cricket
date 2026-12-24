@@ -11,6 +11,7 @@ import {
   listPaymentMethods,
   listPricingRules,
 } from "@/lib/db/repository";
+import { isMongoConfigured } from "@/lib/db/mongodb";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ export default async function AdminDashboardPage() {
     <AdminDashboardClient
       adminEmail={admin.email}
       supabaseConfigured={isSupabaseConfigured()}
+      mongoConfigured={isMongoConfigured()}
       initialMetrics={metrics}
       initialBookings={bookings}
       initialFacilities={facilities}

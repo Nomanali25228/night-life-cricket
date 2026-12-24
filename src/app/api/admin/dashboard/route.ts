@@ -5,6 +5,7 @@ import {
   getSettings,
   listNotifications,
 } from "@/lib/db/repository";
+import { isMongoConfigured } from "@/lib/db/mongodb";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export async function GET() {
         notifications,
         settings,
         supabaseConfigured: isSupabaseConfigured(),
+        mongoConfigured: isMongoConfigured(),
       },
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
     );
